@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>幾何天空島：運算修復版</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sky-top: #4facfe;
+            --sky-bottom: #00f2fe;
+            --card-bg: rgba(255, 255, 255, 0.98);
+            --slot-bg: #F8FAFC;
+            --border: #CBD5E0;
+            --primary: #FFD700;
+            --text: #2C3E50;
+        }
+
+        body {
+            font-family: 'Nunito', 'Noto Sans TC', sans-serif;
+            margin: 0; padding: 0; min-height: 100vh;
+            background: linear-gradient(to bottom, var(--sky-top), var(--sky-bottom));
+            background-attachment: fixed;
+            color: var(--text);
+            overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* 動態雲朵 */
+        .cloud {
+            position: fixed; background: rgba(255,255,255,0.4); border-radius: 50%; z-index: -1;
+            animation: floatCloud linear infinite; pointer-events: none;
+        }
+        .c1 { width: 140px; height: 60px; top: 10%; left: -10%; animation-duration: 28s; }
+        .c2 { width: 180px; height: 80px; top: 25%; left: -20%; animation-duration: 35s; animation-delay: 5s; }
+        @keyframes floatCloud { from { transform: translateX(-150px); } to { transform: translateX(120vw); } }
+
+        .container { max-width: 900px; margin: 0 auto; padding: 15px; padding-bottom: 80px; }
+        h1, h2 { text-align: center; color: white; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); margin-bottom: 20px;}
+        
+        .btn-back {
+            position: absolute; top: 15px; left: 15px; background: white; padding: 8px 15px;
+            border-radius: 20px; cursor: pointer; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.2); z-index: 50;
+        }
+
+        .view-section { display: none; animation: fadeIn 0.4s; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .card {
+            background: var(--card-bg); border-radius: 20px; padding: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15); margin-bottom: 20px; position: relative;
+        }
+
+        /* --- 主地圖 --- */
+        .map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 20px; padding: 10px; }
+        .island {
+            background: rgba(255,255,255,0.9); border-radius: 15px; padding: 15px;
+            text-align: center; cursor: pointer; transition: transform 0.2s;
+            box-shadow: 0 5px 10px rgba(0,0,0,0.1);
+        }
+        .island:active { transform: scale(0.95); }
+        .island:hover { transform: translateY(-5px); background: #fff; }
+
+        /* --- 圖片顯示區 --- */
+        .svg-wrapper {
+            position: relative; height: 240px; width: 100%;
+            display: flex; justify-content: center; align-items: center;
+            background: #fff; border-radius: 15px; border: 2px dashed #ddd;
+            margin-bottom: 20px; overflow: hidden;
+        }
+        .shape-base { fill: none; stroke: #333; stroke-width: 3; stroke-linejoin: round; }
+        .shape-fill { fill: #FFD700; fill-opacity: 0.05; }
+        .anno-group { opacity: 0; transition: opacity 0.5s ease; }
+        .anno-visible { opacity: 1 !important; }
+        .vertex-label { font-size: 20px; font-weight: bold; fill: #d35400; }
+        .mark-line { stroke: #e74c3c; stroke-width: 3; fill: none; }
+        .mark-arc { stroke: #3498db; stroke-width: 3; fill: none; }
+        .diag-line { stroke: #9B59B6; stroke-width: 2; stroke-dasharray: 5,5; }
+
+        /* --- 配對區 (A/B 分類) --- */
+        .match-row {
+            display: flex; background: var(--slot-bg); border: 1px solid var(--border);
+            border-radius: 12px; padding: 10px; align-items: stretch; gap: 10px; margin-bottom: 15px;
+        }
+        .category-label {
+            width: 35px; display: flex; align-items: center; justify-content: center;
+            background: #e2e8f0; border-radius: 8px; font-weight: bold; color: #475569;
+            writing-mode: vertical-rl; text-orientation: upright; font-size: 13px; letter-spacing: 2px;
+        }
+        .row-content { flex: 1; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+        
+        .fixed-box {
+            flex: 1; background: #fff; border: 2px solid #94a3b8; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            height: 55px; font-weight: bold; color: #334155; font-size: 16px;
+        }
+        .arrow-icon { color: #94a3b8; font-size: 20px; }
+        
+        .drop-slot {
+            flex: 1.2; height: 55px; border: 2px dashed #a0aec0; border-radius: 8px; background: white;
+            display: flex; align-items: center; justify-content: center; position: relative; transition: 0.2s;
+        }
+        .drop-slot::before { content: "拖曳文字"; position: absolute; color: #cbd5e0; font-size: 12px; pointer-events: none; }
+        .drop-slot.highlight { background: #e6fffa; border-color: #38b2ac; transform: scale(1.02); }
+        .drop-slot.filled { border-style: solid; border-color: #2ecc71; background: #f0fff4; }
+
+        .pool-area {
+            background: #eef2f3; border-radius: 15px; padding: 15px; min-height: 100px;
+            display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .draggable-item {
+            padding: 10px 15px; background: white; border: 2px solid #3498db; border-radius: 10px;
+            color: #2c3e50; font-weight: bold; cursor: grab; font-size: 15px;
+            box-shadow: 0 3px 5px rgba(0,0,0,0.1); touch-action: none; z-index: 100;
+        }
+        .draggable-item:active { cursor: grabbing; transform: scale(1.05); opacity: 0.9; }
+        .draggable-item.correct { background: #2ecc71; color: white; border-color: #27ae60; pointer-events: none; }
+        .draggable-item.shake { animation: shake 0.4s; background: #fadbd8; border-color: #e74c3c; }
+        @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-5px);} 75% {transform: translateX(5px);} }
+
+        /* --- 運算題目區 --- */
+        #stage-problem { 
+            display: none; /* 初始隱藏，JS控制顯示 */
+            background: #fff; border-top: 3px dashed #3498db; 
+            padding-top: 25px; margin-top: 20px;
+        }
+        .problem-container {
+            background: #FFF8E1; border-radius: 12px; padding: 20px;
+            border-left: 6px solid #FFA000; margin-bottom: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+        .problem-text {
+            font-size: 20px; font-weight: bold; color: #2c3e50; line-height: 1.5; margin: 0;
+        }
+        .input-group {
+            display: flex; justify-content: center; align-items: center; gap: 10px;
+        }
+        
+        /* 畫布 */
+        .canvas-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; touch-action: none; cursor: crosshair; }
+        .canvas-controls { position: absolute; bottom: 10px; right: 10px; z-index: 30; }
+        .tool-btn { background: white; border: 1px solid #ccc; padding: 5px 12px; border-radius: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        /* 矩陣 */
+        .matrix-table { width: 100%; border-collapse: collapse; min-width: 600px; }
+        .matrix-wrapper { overflow-x: auto; margin-bottom: 20px; border: 1px solid #eee; border-radius: 10px;}
+        .matrix-table th { background: #34495e; color: white; padding: 12px; }
+        .matrix-table td { border: 1px solid #eee; padding: 8px; text-align: center; }
+        .check-box { width: 35px; height: 35px; border: 2px solid #bdc3c7; border-radius: 8px; margin: 0 auto; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 20px; transition:0.2s;}
+        .check-box.checked { background: #f1c40f; color: white; border-color: #f39c12; }
+        .check-box.correct-ans { background: #2ecc71 !important; border-color: #27ae60 !important; }
+        .check-box.wrong-ans { background: #e74c3c !important; border-color: #c0392b !important; }
+
+        .btn {
+            background: linear-gradient(to right, #FFD700, #FFA500); border: none; padding: 12px 30px;
+            border-radius: 50px; font-size: 18px; font-weight: bold; color: white; margin-top: 10px; width: 100%; cursor: pointer;
+            box-shadow: 0 4px 0 #d35400; transition: transform 0.1s;
+        }
+        .btn:active { transform: translateY(4px); box-shadow: none; }
+
+        /* 彈窗 */
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); align-items: center; justify-content: center; }
+        .modal-content { background: white; padding: 30px; border-radius: 20px; text-align: center; width: 85%; max-width: 350px; animation: popIn 0.4s; }
+        @keyframes popIn { from {transform: scale(0.5);} to {transform: scale(1);} }
+
+    </style>
+</head>
+<body>
+
+    <div class="cloud c1"></div>
+    <div class="cloud c2"></div>
+
+<div class="container">
+
+    <!-- 主頁 -->
+    <section id="view-home" class="view-section active">
+        <h1>幾何天空島</h1>
+        <div class="map-grid" id="map-grid"></div>
+        <button class="btn" onclick="goToMatrix()" style="background: linear-gradient(to right, #11998e, #38ef7d); box-shadow: 0 4px 0 #0e7b72;">前往：真理之海 (總結)</button>
+    </section>
+
+    <!-- 關卡 -->
+    <section id="view-level" class="view-section">
+        <div class="btn-back" onclick="goHome()">← 返回</div>
+        <h2 id="level-title">關卡</h2>
+
+        <div class="card">
+            <!-- 圖片與畫布 -->
+            <div class="svg-wrapper" id="svg-container-wrapper">
+                <div id="svg-display" style="width:100%; height:100%;"></div>
+                <canvas id="drawing-canvas" class="canvas-overlay" style="display:none;"></canvas>
+                <div id="canvas-tools" class="canvas-controls" style="display:none;">
+                    <button class="tool-btn" onclick="clearCanvas()">🗑️ 清除筆跡</button>
+                </div>
+            </div>
+
+            <!-- 階段 1: 配對 -->
+            <div id="stage-match">
+                <p style="text-align:center; font-weight:bold; color:#555; margin-bottom:15px; font-size:15px;">
+                    請根據左邊的「符號」，拖曳對應的「文字」到空格中。
+                </p>
+                <div id="match-container" class="match-container"></div>
+                <div class="pool-area" id="pool-area"></div>
+            </div>
+
+            <!-- 階段 2: 應用題 -->
+            <div id="stage-problem">
+                <p style="color:#555; text-align:center; font-size:14px; margin-bottom:10px;">👇 題目已生成 👇</p>
+                
+                <div class="problem-container">
+                    <p id="problem-text" class="problem-text">題目載入中...</p>
+                </div>
+                
+                <div class="input-group">
+                    <span style="font-weight:bold; font-size:18px;">答案：</span>
+                    <input type="number" id="user-ans" placeholder="?" style="padding:10px; width:100px; text-align:center; border:2px solid #ddd; border-radius:8px; font-size: 18px;">
+                    <button class="btn" style="width:auto; margin:0; padding:10px 20px;" onclick="checkProblem()">提交</button>
+                </div>
+                <p id="problem-feedback" style="font-weight:bold; margin-top:10px; min-height:24px; font-size:18px; text-align:center;"></p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 總結 -->
+    <section id="view-matrix" class="view-section">
+        <div class="btn-back" onclick="goHome()">← 返回</div>
+        <h2>真理之海</h2>
+        <div class="card">
+            <p style="text-align:center; margin-bottom:15px;">請勾選各圖形擁有的性質。</p>
+            <div class="matrix-wrapper">
+                <table class="matrix-table">
+                    <thead><tr><th>圖形</th><th>對邊平行</th><th>四邊相等</th><th>對角線平分</th><th>對角線垂直</th></tr></thead>
+                    <tbody id="matrix-body"></tbody>
+                </table>
+            </div>
+            <button class="btn" onclick="checkMatrix()">提交檢查</button>
+            <p id="matrix-msg" style="text-align:center; margin-top:15px; font-weight:bold; min-height: 24px;"></p>
+        </div>
+    </section>
+
+</div>
+
+<div id="reward-modal" class="modal">
+    <div class="modal-content">
+        <div style="font-size:60px; margin-bottom:10px;">🎉</div>
+        <h2 id="reward-title">太棒了！</h2>
+        <button class="btn" onclick="continueToNext()">繼續</button>
+    </div>
+</div>
+
+<script>
+    // === 1. 圖形資料庫 (SVG) ===
+    function createSVG(type, isClean = true, showDiagonals = false) {
+        let pts="", lines="", annoS="", annoA="", annoP="";
+        const labels = [];
+        const A={x:100,y:20}, B_iso={x:30,y:150}, C_iso={x:170,y:150};
+        const B_equ={x:25,y:150}, C_equ={x:175,y:150};
+        
+        if (type === 'iso') {
+            pts = `${A.x},${A.y} ${B_iso.x},${B_iso.y} ${C_iso.x},${C_iso.y}`;
+            labels.push({t:'A',x:100,y:15},{t:'B',x:20,y:155},{t:'C',x:180,y:155});
+            if(!isClean) { annoS=`<line x1="60" y1="80" x2="70" y2="85" class="mark-line"/><line x1="130" y1="85" x2="140" y2="80" class="mark-line"/>`; annoA=`<path d="M 50,150 Q 55,135 70,140" class="mark-arc" /> <path d="M 150,150 Q 145,135 130,140" class="mark-arc" />`;}
+        } else if (type === 'equ') {
+            pts = `${A.x},${A.y} ${B_equ.x},${B_equ.y} ${C_equ.x},${C_equ.y}`;
+            labels.push({t:'A',x:100,y:15},{t:'B',x:15,y:155},{t:'C',x:185,y:155});
+            if(!isClean) { annoS=`<line x1="60" y1="80" x2="70" y2="85" class="mark-line"/><line x1="130" y1="85" x2="140" y2="80" class="mark-line"/><line x1="100" y1="150" x2="100" y2="160" class="mark-line"/>`; annoA=`<path d="M 90,40 Q 100,50 110,40" class="mark-arc"/><path d="M 45,150 Q 50,135 65,140" class="mark-arc"/><path d="M 155,150 Q 150,135 135,140" class="mark-arc"/>`;}
+        } else if (type === 'par') {
+            pts = "70,30 190,30 130,150 10,150";
+            labels.push({t:'A',x:60,y:25},{t:'B',x:200,y:25},{t:'C',x:140,y:165},{t:'D',x:0,y:165});
+            if(showDiagonals) lines = `<line x1="70" y1="30" x2="130" y2="150" class="diag-line"/><line x1="190" y1="30" x2="10" y2="150" class="diag-line"/>`;
+            if(!isClean) annoP=`<path d="M 125,30 l -5,-5 M 125,30 l -5,5" class="mark-line"/><path d="M 75,150 l -5,-5 M 75,150 l -5,5" class="mark-line"/>`;
+        } else if (type === 'rect') {
+            pts = "30,30 170,30 170,130 30,130";
+            labels.push({t:'A',x:20,y:25},{t:'B',x:180,y:25},{t:'C',x:180,y:145},{t:'D',x:20,y:145});
+            if(showDiagonals) lines = `<line x1="30" y1="30" x2="170" y2="130" class="diag-line"/><line x1="170" y1="30" x2="30" y2="130" class="diag-line"/>`;
+            if(!isClean) annoA=`<rect x="30" y="30" width="15" height="15" fill="none" stroke="#3498db" stroke-width="2"/>`;
+        } else if (type === 'rhom') {
+            pts = "100,20 170,80 100,140 30,80";
+            labels.push({t:'A',x:100,y:15},{t:'B',x:180,y:85},{t:'C',x:100,y:155},{t:'D',x:20,y:85});
+            if(showDiagonals) lines = `<line x1="100" y1="20" x2="100" y2="140" class="diag-line"/><line x1="170" y1="80" x2="30" y2="80" class="diag-line"/>`;
+            if(!isClean) annoS=`<line x1="60" y1="45" x2="70" y2="55" class="mark-line"/><line x1="130" y1="55" x2="140" y2="45" class="mark-line"/>`;
+        } else if (type === 'sq') {
+            pts = "50,30 150,30 150,130 50,130";
+            labels.push({t:'A',x:40,y:25},{t:'B',x:160,y:25},{t:'C',x:160,y:145},{t:'D',x:40,y:145});
+            if(showDiagonals) lines = `<line x1="50" y1="30" x2="150" y2="130" class="diag-line"/><line x1="150" y1="30" x2="50" y2="130" class="diag-line"/>`;
+            if(!isClean) annoA=`<rect x="50" y="30" width="15" height="15" fill="none" stroke="#3498db" stroke-width="2"/>`;
+        }
+        return `<svg viewBox="-20 -20 240 200" preserveAspectRatio="xMidYMid meet" style="width:100%; height:100%;">
+            ${lines}<polygon points="${pts}" class="shape-fill"/><polygon points="${pts}" class="shape-base"/>
+            <g id="anno-group" class="${isClean?'':'anno-visible'} anno-group">${annoS} ${annoA} ${annoP}</g>
+            ${labels.map(l=>`<text x="${l.x}" y="${l.y}" class="vertex-label" text-anchor="middle">${l.t}</text>`).join('')}
+        </svg>`;
+    }
+
+    // === 2. 關卡與數值 ===
+    const levels = [
+        { id: 'iso', name: '等腰三角形', rows: [{label:'邊長',symbol:'AB = AC',text:'兩邊長度相等'}, {label:'角度',symbol:'∠B = ∠C',text:'底角相等'}], distractors: ['三邊相等','所有角 60°'] },
+        { id: 'equ', name: '等邊三角形', rows: [{label:'邊長',symbol:'AB=BC=CA',text:'三邊長度相等'}, {label:'角度',symbol:'∠A=∠B=∠C',text:'三個角皆為 60°'}], distractors: ['底角不相等','對邊平行'] },
+        { id: 'par', name: '平行四邊形', rows: [{label:'邊長',symbol:'AB // DC',text:'兩組對邊平行'}, {label:'角度',symbol:'∠A = ∠C',text:'對角相等'}], distractors: ['對角線互相垂直','四個角皆為直角'] },
+        { id: 'rect', name: '長方形', rows: [{label:'角度',symbol:'∠A=90°',text:'四個角皆為直角'}, {label:'對角線',symbol:'AC = BD',text:'對角線長度相等'}], distractors: ['對角線互相垂直','四邊長度相等'] },
+        { id: 'rhom', name: '菱形', rows: [{label:'邊長',symbol:'AB=BC=CD=DA',text:'四條邊長度相等'}, {label:'對角線',symbol:'AC ⊥ BD',text:'對角線互相垂直'}], distractors: ['對角線長度相等','四個角皆為直角'] },
+        { id: 'sq', name: '正方形', rows: [{label:'對角線',symbol:'AC ⊥ BD',text:'對角線互相垂直'}, {label:'角度',symbol:'∠DAC = 45°',text:'對角線平分內角'}], distractors: ['對角線長度不相等','對邊不平行'] }
+    ];
+
+    let currentLvlIdx = 0;
+    let currentProblemAns = 0;
+    let nextAction = null;
+
+    // === 初始化入口 ===
+    window.onload = function() {
+        try {
+            renderMap();
+            initMatrix();
+            setupCanvas();
+        } catch(e) {
+            console.error("Init Error:", e);
+        }
+    };
+
+    function goHome() {
+        document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+        document.getElementById('view-home').classList.add('active');
+    }
+
+    function renderMap() {
+        const grid = document.getElementById('map-grid'); grid.innerHTML = "";
+        levels.forEach((l, i) => {
+            let div = document.createElement('div'); div.className = 'island';
+            const isQuad = ['par','rect','rhom','sq'].includes(l.id);
+            div.innerHTML = `<div style="height:80px; width:100%; pointer-events:none;">${createSVG(l.id, true, isQuad)}</div><div style="font-weight:bold; color:#555; margin-top:5px;">${l.name}</div>`;
+            div.onclick = () => startLevel(i);
+            grid.appendChild(div);
+        });
+    }
+
+    function startLevel(idx) {
+        currentLvlIdx = idx;
+        const lvl = levels[idx];
+        document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+        document.getElementById('view-level').classList.add('active');
+        document.getElementById('level-title').innerText = lvl.name;
+        
+        const isQuad = ['par','rect','rhom','sq'].includes(lvl.id);
+        document.getElementById('svg-display').innerHTML = createSVG(lvl.id, true, isQuad);
+
+        // 重置介面
+        document.getElementById('stage-match').style.display = 'block';
+        document.getElementById('stage-problem').style.display = 'none';
+        document.getElementById('drawing-canvas').style.display = 'none';
+        document.getElementById('canvas-tools').style.display = 'none';
+        
+        setupMatchingGame(lvl);
+    }
+
+    // === 3. 生成題目 (Failsafe logic) ===
+    function generateProblemData(id) {
+        let text="", ans=0;
+        
+        if(id === 'iso') {
+            const v = (Math.floor(Math.random()*40)+1)*2 + 20; // 偶數
+            ans = (180 - v)/2;
+            text = `已知 AB = AC，頂角 ∠A = ${v}°，求底角 ∠B。`;
+        } else if(id === 'equ') {
+            const v = Math.floor(Math.random()*8)+3;
+            ans = v;
+            text = `等邊三角形的周界為 ${v*3} cm，求邊長 AB。`;
+        } else if(id === 'par') {
+            const v = Math.floor(Math.random()*100)+40;
+            ans = 180 - v;
+            text = `若 ∠B = ${v}°，求同旁內角 ∠C。`;
+        } else if(id === 'rect') {
+            const triples = [[3,4,5], [6,8,10], [5,12,13], [8,15,17]];
+            const p = triples[Math.floor(Math.random()*triples.length)];
+            ans = p[2];
+            text = `若 AB = ${p[0]}, BC = ${p[1]}，求對角線 AC。`;
+        } else if(id === 'rhom') {
+            const v = Math.floor(Math.random()*40)+20;
+            ans = 90 - v;
+            text = `菱形對角線互相垂直。若 ∠DAC = ${v}°，求 ∠ADB。(提示: 90-${v})`;
+        } else if(id === 'sq') {
+            const v = Math.floor(Math.random()*9)+2;
+            ans = v * v;
+            text = `若正方形邊長為 ${v}，求其面積。`;
+        }
+        
+        return { t: text, a: ans };
+    }
+
+    function initProblemStage() {
+        // 1. 切換顯示
+        document.getElementById('stage-match').style.display = 'none';
+        document.getElementById('stage-problem').style.display = 'block';
+        document.getElementById('drawing-canvas').style.display = 'block';
+        document.getElementById('canvas-tools').style.display = 'block';
+        
+        // 2. 調整畫布
+        resizeCanvas();
+
+        // 3. 生成題目
+        const lvl = levels[currentLvlIdx];
+        const data = generateProblemData(lvl.id);
+        
+        // 4. 顯示題目
+        const textEl = document.getElementById('problem-text');
+        if (textEl) {
+            textEl.innerText = data.t;
+            currentProblemAns = data.a;
+        } else {
+            console.error("Problem text element not found");
+        }
+        
+        // 5. 清空輸入
+        document.getElementById('user-ans').value = "";
+        document.getElementById('problem-feedback').innerText = "";
+    }
+
+    // === 彈窗控制 ===
+    function showModal(title, actionFn) {
+        document.getElementById('reward-modal').style.display = 'flex';
+        document.getElementById('reward-title').innerText = title;
+        nextAction = actionFn; // 儲存下一步的動作
+    }
+
+    function continueToNext() {
+        document.getElementById('reward-modal').style.display = 'none';
+        if (nextAction) {
+            nextAction(); // 執行下一步
+            nextAction = null;
+        }
+    }
+
+    // === 配對邏輯 ===
+    function setupMatchingGame(lvl) {
+        const container = document.getElementById('match-container');
+        const pool = document.getElementById('pool-area');
+        container.innerHTML = ""; pool.innerHTML = "";
+        let allCards = [];
+
+        lvl.rows.forEach(row => {
+            const rowDiv = document.createElement('div'); rowDiv.className = 'match-row';
+            rowDiv.innerHTML = `<div class="category-label">${row.label}</div>
+            <div class="row-content"><div class="fixed-box">${row.symbol}</div><div class="arrow-icon">➜</div><div class="drop-slot" data-correct="${row.text}"></div></div>`;
+            container.appendChild(rowDiv);
+            allCards.push({val: row.text, correct: true});
+        });
+
+        lvl.distractors.forEach(val => allCards.push({val: val, correct: false}));
+        allCards.sort(() => Math.random() - 0.5);
+        allCards.forEach(c => {
+            const el = document.createElement('div'); el.className = 'draggable-item'; el.innerText = c.val; el.dataset.val = c.val;
+            el.onpointerdown = startDrag; pool.appendChild(el);
+        });
+    }
+
+    // 拖曳相關
+    let dragEl=null, dragParent=null, offX=0, offY=0;
+    function startDrag(e) {
+        e.preventDefault(); dragEl = e.target; dragParent = dragEl.parentNode;
+        const r = dragEl.getBoundingClientRect(); offX = e.clientX - r.left; offY = e.clientY - r.top;
+        dragEl.style.position = 'fixed'; dragEl.style.zIndex = 9999; dragEl.style.width = r.width + 'px';
+        updatePos(e.clientX, e.clientY);
+        document.addEventListener('pointermove', onDrag); document.addEventListener('pointerup', endDrag);
+    }
+    function onDrag(e) { e.preventDefault(); updatePos(e.clientX, e.clientY); }
+    function updatePos(x, y) { if(dragEl) { dragEl.style.left=(x-offX)+'px'; dragEl.style.top=(y-offY)+'px'; } }
+    function endDrag(e) {
+        document.removeEventListener('pointermove', onDrag); document.removeEventListener('pointerup', endDrag);
+        let dropped = false;
+        const slots = document.querySelectorAll('.drop-slot');
+        for(let s of slots) {
+            const r = s.getBoundingClientRect();
+            if(e.clientX>r.left && e.clientX<r.right && e.clientY>r.top && e.clientY<r.bottom) {
+                if(s.children.length===0) {
+                    if(s.dataset.correct === dragEl.dataset.val) {
+                        s.appendChild(dragEl); dragEl.style.position='static'; dragEl.style.width='100%';
+                        dragEl.classList.add('correct'); s.classList.add('filled'); dropped = true; checkComplete();
+                    }
+                } break;
+            }
+        }
+        if(!dropped) { dragEl.style.position='static'; dragEl.style.width=''; if(dragParent) dragParent.appendChild(dragEl); }
+        dragEl = null;
+    }
+    
+    function checkComplete() {
+        if(document.querySelectorAll('.drop-slot:not(.filled)').length === 0) {
+            document.getElementById('anno-group').classList.add('anno-visible');
+            setTimeout(() => showModal("配對完成！", initProblemStage), 500);
+        }
+    }
+
+    function checkProblem() {
+        const userVal = parseFloat(document.getElementById('user-ans').value);
+        if(Math.abs(userVal - currentProblemAns) < 0.1) {
+            document.getElementById('problem-feedback').innerHTML="<span style='color:green'>正確！</span>";
+            showModal("恭喜過關！", goHome);
+        } else {
+            document.getElementById('problem-feedback').innerHTML="<span style='color:red'>答案錯誤</span>";
+        }
+    }
+
+    // 畫布
+    let canvas, ctx, isDrawing=false;
+    function setupCanvas() {
+        canvas = document.getElementById('drawing-canvas'); 
+        if(!canvas) return;
+        ctx=canvas.getContext('2d');
+        window.addEventListener('resize', resizeCanvas);
+        canvas.addEventListener('pointerdown', e=>{isDrawing=true;ctx.beginPath();const{x,y}=getPos(e);ctx.moveTo(x,y);});
+        canvas.addEventListener('pointermove', e=>{if(!isDrawing)return;const{x,y}=getPos(e);ctx.lineTo(x,y);ctx.stroke();});
+        canvas.addEventListener('pointerup', ()=>isDrawing=false);
+    }
+    function resizeCanvas() {
+        const w=document.getElementById('svg-container-wrapper');
+        if(w && canvas && ctx){ canvas.width=w.clientWidth; canvas.height=w.clientHeight; ctx.strokeStyle="#e74c3c"; ctx.lineWidth=3; ctx.lineCap="round"; }
+    }
+    function getPos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+    function clearCanvas(){if(ctx) ctx.clearRect(0,0,canvas.width,canvas.height);}
+
+    // 矩陣
+    function initMatrix() {
+        const b = document.getElementById('matrix-body');
+        if(!b) return;
+        b.innerHTML = "";
+        ['平行四邊形','長方形','菱形','正方形'].forEach(s => {
+            let tr = document.createElement('tr'); tr.innerHTML = `<td><strong>${s}</strong></td>`;
+            for(let i=0;i<4;i++){
+                let td=document.createElement('td'), d=document.createElement('div');
+                d.className='check-box'; d.dataset.s=s; d.dataset.i=i;
+                d.onclick=function(){if(!this.classList.contains('locked')){this.classList.toggle('checked');}};
+                td.appendChild(d); tr.appendChild(td);
+            }
+            b.appendChild(tr);
+        });
+    }
+
+    function goToMatrix() {
+        document.querySelectorAll('.view-section').forEach(el=>el.classList.remove('active'));
+        document.getElementById('view-matrix').classList.add('active');
+        initMatrix();
+        document.getElementById('matrix-msg').innerText="";
+    }
+    function checkMatrix() {
+        const ans = {'平行四邊形':[1,0,1,0], '長方形':[1,0,1,0], '菱形':[1,1,1,1], '正方形':[1,1,1,1]};
+        let all=true;
+        document.querySelectorAll('.check-box').forEach(b=>{
+            b.classList.add('locked');
+            let right=ans[b.dataset.s][b.dataset.i]===1, user=b.classList.contains('checked');
+            if(user===right){ if(user)b.classList.add('correct-ans'); }
+            else{ all=false; b.classList.add('wrong-ans'); }
+        });
+        const m = document.getElementById('matrix-msg');
+        if(all) { m.style.color="green"; m.innerText="全對了！"; showModal("完美總結！", goHome); }
+        else { m.style.color="red"; m.innerText="有錯誤，請修正！"; }
+    }
+</script>
+</body>
+</html>
